@@ -45,6 +45,18 @@ h2.t{font-size:1.7rem;margin-bottom:6px}
 .grid.g4>.card{width:calc((100% - 42px)/4)}
 .g4 .card .in{padding:6px 6px 8px}.g4 h3{font-size:.78rem;line-height:1.25;overflow-wrap:anywhere}.g4 small{font-size:.7rem}
 @media(max-width:560px){.grid.g4{gap:8px}.grid.g4>.card{width:calc((100% - 16px)/3)}.g4 .card .in{padding:5px 4px 7px}.g4 h3{font-size:.68rem}.g4 small{display:none}}
+[hidden]{display:none!important}
+.car{position:relative;max-width:860px;margin:0 auto}
+.track{position:relative;display:flex;align-items:center;gap:14px;height:calc(min(56vh,500px) + 8px);overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 28px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.track::-webkit-scrollbar{display:none}
+.slide{flex:0 0 auto;scroll-snap-align:center;border:0;padding:0;background:none;border-radius:var(--r);overflow:hidden;cursor:pointer;opacity:.45;transition:opacity .25s}
+.slide.on{opacity:1}
+.slide img{display:block;width:auto;height:auto;max-height:min(56vh,500px);max-width:min(calc(100vw - 72px),804px)}
+.cnav{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:40px;height:40px;border-radius:99px;border:0;background:rgba(255,255,255,.92);box-shadow:0 1px 6px rgba(0,0,0,.25);font-size:1.5rem;line-height:1;cursor:pointer;color:var(--ink)}
+.cnav.prev{left:8px}.cnav.next{right:8px}
+.dots{display:flex;gap:8px;justify-content:center;margin:10px 0 22px}
+.dots button{width:8px;height:8px;border-radius:99px;border:0;padding:0;background:#b9c6c2;cursor:pointer}
+.dots button.on{background:var(--cobalt)}
 .card img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#e5ecea}
 .card .in{padding:12px 14px 14px}
 .card h3{font-size:1.05rem}
@@ -189,7 +201,7 @@ const today = new Date().toISOString().slice(0,10);
 /* gambar contoh bila foto belum diisi: vas yang "berputar" */
 function demo(hue, i, n){
   const hx = 110 + (i/n)*180, sh = 0.5 + 0.5*Math.cos(i/n*Math.PI*2);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500"><rect width="400" height="500" fill="#e5ecea"/>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500" viewBox="0 0 400 500"><rect width="400" height="500" fill="#e5ecea"/>
   <ellipse cx="200" cy="440" rx="120" ry="16" fill="#00000018"/>
   <path d="M155 110Q155 80 170 80L230 80Q245 80 245 110Q335 190 305 330Q290 430 200 430Q110 430 95 330Q65 190 155 110Z" fill="hsl(${hue},32%,${40+sh*12}%)"/>
   <ellipse cx="${hx}" cy="250" rx="22" ry="110" fill="#fff" opacity=".28"/>
@@ -212,12 +224,15 @@ const wa = t => `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(t)}`;
 
 const PAGES = {
   beranda(){
-    const cats = kategoriList();
-    return `<p class="sub sm">Choose a type of ceramic below, then tap a piece to view it from every angle.</p>
-    <div class="grid">${cats.map(c => `<button class="card cat" data-c="${esc(c.nama)}"><img loading="lazy" src="${esc(c.cover.thumb || frames(c.cover)[0])}" alt=""><div class="in"><h3>${esc(c.nama)}</h3><small>${c.n} ${c.n === 1 ? "piece" : "pieces"}</small></div></button>`).join("")}</div>
-    <h3 class="sec">Newest pieces</h3>
-    <div class="grid g4">${terbaru().slice(0,4).map(k => workCard(k, KARYA.indexOf(k))).join("")}</div>
-    <p><a class="btn" href="#koleksi">View full collection</a></p>`;
+    const cats = kategoriList(), latest = terbaru().slice(0, 5);
+    return `<div class="car">
+      <button class="cnav prev" data-dir="-1" aria-label="Previous piece">&#8249;</button>
+      <div class="track" id="track">${latest.map(k => `<button class="slide" data-w="${KARYA.indexOf(k)}" aria-label="${esc(k.judul)}"><img src="${esc(frames(k)[0])}" alt="${esc(k.judul)}"></button>`).join("")}</div>
+      <button class="cnav next" data-dir="1" aria-label="Next piece">&#8250;</button>
+    </div>
+    <div class="dots" id="dots">${latest.map((k, i) => `<button data-i="${i}" aria-label="Piece ${i + 1}"></button>`).join("")}</div>
+    <p class="sub sm">Choose a type of ceramic below, then tap a piece to view it from every angle.</p>
+    <div class="grid">${cats.map(c => `<button class="card cat" data-c="${esc(c.nama)}"><img loading="lazy" src="${esc(c.cover.thumb || frames(c.cover)[0])}" alt=""><div class="in"><h3>${esc(c.nama)}</h3><small>${c.n} ${c.n === 1 ? "piece" : "pieces"}</small></div></button>`).join("")}</div>`;
   },
   koleksi(cat){
     const cats = kategoriList();
@@ -259,7 +274,26 @@ function route(){
   $("#nav").innerHTML = NAV.map(([k,t]) => `<a href="#${k}" class="${k===p?'on':''}">${t}</a>`).join("");
   document.title = (p === "beranda" ? "" : NAV.find(n => n[0]===p)[1] + " - ") + SITE.nama;
   window.scrollTo(0,0);
+  if (p === "beranda") initCar();
   if (page === "karya") { const i = KARYA.findIndex(k => slug(k) === cat); if (i >= 0) openViewer(i); }
+}
+function initCar(){
+  const tr = $("#track"); if (!tr) return;
+  const sl = [...tr.children], dots = [...document.querySelectorAll("#dots button")];
+  const mid = e => e.offsetLeft + e.offsetWidth / 2;
+  const cur = () => { const c = tr.scrollLeft + tr.clientWidth / 2; let b = 0; sl.forEach((e, i) => { if (Math.abs(mid(e) - c) < Math.abs(mid(sl[b]) - c)) b = i; }); return b; };
+  const go = i => { i = Math.max(0, Math.min(sl.length - 1, i)); tr.scrollTo({left: mid(sl[i]) - tr.clientWidth / 2, behavior: "smooth"}); };
+  const mark = () => { const c = cur(); dots.forEach((d, i) => d.classList.toggle("on", i === c)); sl.forEach((e, i) => e.classList.toggle("on", i === c)); };
+  const pad = () => {
+    const w = tr.clientWidth, f = sl[0].offsetWidth, l = sl[sl.length - 1].offsetWidth;
+    tr.style.paddingLeft = Math.max(0, (w - f) / 2) + "px"; tr.style.paddingRight = Math.max(0, (w - l) / 2) + "px"; mark();
+  };
+  document.querySelectorAll(".cnav").forEach(b => b.onclick = () => go(cur() + +b.dataset.dir));
+  dots.forEach(d => d.onclick = () => go(+d.dataset.i));
+  tr.addEventListener("scroll", () => requestAnimationFrame(mark));
+  sl.forEach(e => e.firstElementChild.addEventListener("load", pad));
+  new ResizeObserver(pad).observe(tr);
+  if (sl.length < 2) document.querySelectorAll(".cnav,#dots").forEach(e => e.hidden = true);
 }
 function fitMark(){
   const l = $("#logo"), cs = getComputedStyle(l), t = document.createElement("span");
